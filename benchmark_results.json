@@ -1,0 +1,128 @@
+{
+  "English": {
+    "OpenAI (o200k)": {
+      "tokens": 22,
+      "words": 18,
+      "fertility": 1.22,
+      "token_reduction_vs_openai_pct": 0.0,
+      "cost_per_100k_usd": 5.5,
+      "cost_per_100k_inr": 517.0
+    },
+    "Qwen 2.5": {
+      "tokens": 22,
+      "words": 18,
+      "fertility": 1.22,
+      "token_reduction_vs_openai_pct": 0.0,
+      "cost_per_100k_usd": 0.33,
+      "cost_per_100k_inr": 31.02
+    },
+    "Sarvam-1": {
+      "tokens": 26,
+      "words": 18,
+      "fertility": 1.44,
+      "token_reduction_vs_openai_pct": -18.2,
+      "cost_per_100k_usd": 0.29,
+      "cost_per_100k_inr": 26.88
+    },
+    "Custom 32k (Raw)": {
+      "tokens": 25,
+      "words": 18,
+      "fertility": 1.39,
+      "token_reduction_vs_openai_pct": -13.6,
+      "cost_per_100k_usd": 0.28,
+      "cost_per_100k_inr": 25.85
+    },
+    "Custom 48k (Opt)": {
+      "tokens": 26,
+      "words": 18,
+      "fertility": 1.44,
+      "token_reduction_vs_openai_pct": -18.2,
+      "cost_per_100k_usd": 0.29,
+      "cost_per_100k_inr": 26.88
+    }
+  },
+  "Hindi": {
+    "OpenAI (o200k)": {
+      "tokens": 32,
+      "words": 22,
+      "fertility": 1.45,
+      "token_reduction_vs_openai_pct": 0.0,
+      "cost_per_100k_usd": 8.0,
+      "cost_per_100k_inr": 752.0
+    },
+    "Qwen 2.5": {
+      "tokens": 108,
+      "words": 22,
+      "fertility": 4.91,
+      "token_reduction_vs_openai_pct": -237.5,
+      "cost_per_100k_usd": 1.62,
+      "cost_per_100k_inr": 152.28
+    },
+    "Sarvam-1": {
+      "tokens": 30,
+      "words": 22,
+      "fertility": 1.36,
+      "token_reduction_vs_openai_pct": 6.2,
+      "cost_per_100k_usd": 0.33,
+      "cost_per_100k_inr": 31.02
+    },
+    "Custom 32k (Raw)": {
+      "tokens": 82,
+      "words": 22,
+      "fertility": 3.73,
+      "token_reduction_vs_openai_pct": -156.2,
+      "cost_per_100k_usd": 0.9,
+      "cost_per_100k_inr": 84.79
+    },
+    "Custom 48k (Opt)": {
+      "tokens": 28,
+      "words": 22,
+      "fertility": 1.27,
+      "token_reduction_vs_openai_pct": 12.5,
+      "cost_per_100k_usd": 0.31,
+      "cost_per_100k_inr": 28.95
+    }
+  },
+  "Odia": {
+    "OpenAI (o200k)": {
+      "tokens": 125,
+      "words": 17,
+      "fertility": 7.35,
+      "token_reduction_vs_openai_pct": 0.0,
+      "cost_per_100k_usd": 31.25,
+      "cost_per_100k_inr": 2937.5
+    },
+    "Qwen 2.5": {
+      "tokens": 258,
+      "words": 17,
+      "fertility": 15.18,
+      "token_reduction_vs_openai_pct": -106.4,
+      "cost_per_100k_usd": 3.87,
+      "cost_per_100k_inr": 363.78
+    },
+    "Sarvam-1": {
+      "tokens": 39,
+      "words": 17,
+      "fertility": 2.29,
+      "token_reduction_vs_openai_pct": 68.8,
+      "cost_per_100k_usd": 0.43,
+      "cost_per_100k_inr": 40.33
+    },
+    "Custom 32k (Raw)": {
+      "tokens": 91,
+      "words": 17,
+      "fertility": 5.35,
+      "token_reduction_vs_openai_pct": 27.2,
+      "cost_per_100k_usd": 1.0,
+      "cost_per_100k_inr": 94.09
+    },
+    "Custom 48k (Opt)": {
+      "tokens": 23,
+      "words": 17,
+      "fertility": 1.35,
+      "token_reduction_vs_openai_pct": 81.6,
+      "cost_per_100k_usd": 0.25,
+      "cost_per_100k_inr": 23.78
+    }
+  }
+}
