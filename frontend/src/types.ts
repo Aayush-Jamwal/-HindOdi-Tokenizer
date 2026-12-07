@@ -3,6 +3,7 @@ export type ScriptType = "Latin" | "Devanagari" | "Odia" | "Mixed";
 export interface AnalyzeRequest {
   text: string;
   selected_models?: string[];
+  baseline_model?: string;
 }
 
 export interface ModelMetrics {
@@ -11,6 +12,7 @@ export interface ModelMetrics {
   word_count: number;
   fertility: number;
   reduction_vs_openai_pct: number;
+  reduction_vs_baseline_pct: number;
   cost_per_100k_usd: number;
   cost_per_100k_inr: number;
   tokens: string[];
@@ -18,6 +20,7 @@ export interface ModelMetrics {
 
 export interface AnalyzeResponse {
   detected_script: ScriptType;
+  baseline_model: string;
   recommended_model: string;
   routing_reason: string;
   indic_share_pct: number;
@@ -75,4 +78,5 @@ export const MODEL_COLORS: Record<string, string> = {
   "Sarvam-1": "#3b82f6",
   "Custom 32k (Raw)": "#a855f7",
   "Custom 48k (Opt)": "#10b981",
+  "Custom 48k (WS-Opt)": "#06b6d4",
 };

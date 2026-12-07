@@ -26,6 +26,7 @@ const SCRIPT_BADGE_STYLES: Record<ScriptType, string> = {
 export function LiveSandbox({ availableModels }: LiveSandboxProps) {
   const [text, setText] = useState<string>(PRESET_SAMPLES[2].text);
   const [selectedModels, setSelectedModels] = useState<string[]>([]);
+  const [baselineModel, setBaselineModel] = useState<string>("OpenAI (o200k)");
   const [analysis, setAnalysis] = useState<AnalyzeResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
@@ -34,9 +35,16 @@ export function LiveSandbox({ availableModels }: LiveSandboxProps) {
     if (availableModels.length > 0 && selectedModels.length === 0) {
       setSelectedModels(availableModels);
     }
-  }, [availableModels, selectedModels.length]);
+    if (availableModels.length > 0 && !availableModels.includes(baselineModel)) {
+      setBaselineModel(availableModels[0]);
+    }
+  }, [availableModels, selectedModels.length, baselineModel]);
 
-  const runAnalysis = async (inputText: string, modelsToRun?: string[]) => {
+  const runAnalysis = async (
+    inputText: string,
+    modelsToRun?: string[],
+    baselineOverride?: string
+  ) => {
     const trimmed = inputText.trim();
     if (!trimmed) {
       setError("Please enter non-empty text (1 to 5000 characters).");
@@ -52,7 +60,12 @@ export function LiveSandbox({ availableModels }: LiveSandboxProps) {
           : selectedModels.length > 0
             ? selectedModels
             : undefined;
-      const res = await analyzeText({ text: inputText, selected_models: models });
+      const activeBaseline = baselineOverride ?? baselineModel;
+      const res = await analyzeText({
+        text: inputText,
+        selected_models: models,
+        baseline_model: activeBaseline,
+      });
       setAnalysis(res);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to analyze text.");
@@ -70,6 +83,11 @@ export function LiveSandbox({ availableModels }: LiveSandboxProps) {
   const handlePresetClick = (presetText: string) => {
     setText(presetText);
     void runAnalysis(presetText);
+  };
+
+  const handleBaselineChange = (newBaseline: string) => {
+    setBaselineModel(newBaseline);
+    void runAnalysis(text, selectedModels, newBaseline);
   };
 
   const toggleModel = (modelName: string) => {
@@ -154,25 +172,48 @@ export function LiveSandbox({ availableModels }: LiveSandboxProps) {
         />
 
         <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-medium text-slate-500">Tokenizers:</span>
-            {availableModels.map((model) => {
-              const checked = selectedModels.includes(model);
-              return (
-                <button
-                  key={model}
-                  type="button"
-                  onClick={() => toggleModel(model)}
-                  className={`rounded-md border px-2.5 py-1 text-xs font-medium transition ${
-                    checked
-                      ? "border-slate-800 bg-slate-800 text-white"
-                      : "border-slate-200 bg-white text-slate-500 hover:bg-slate-50"
-                  }`}
-                >
-                  {model}
-                </button>
-              );
-            })}
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1">
+              <label
+                htmlFor="sandbox-baseline-select"
+                className="text-xs font-semibold text-slate-600"
+              >
+                Main Benchmark:
+              </label>
+              <select
+                id="sandbox-baseline-select"
+                value={baselineModel}
+                onChange={(e) => handleBaselineChange(e.target.value)}
+                className="bg-transparent text-xs font-semibold text-slate-900 outline-none"
+              >
+                {availableModels.map((model) => (
+                  <option key={model} value={model}>
+                    {model}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-xs font-medium text-slate-500">Show:</span>
+              {availableModels.map((model) => {
+                const checked = selectedModels.includes(model);
+                return (
+                  <button
+                    key={model}
+                    type="button"
+                    onClick={() => toggleModel(model)}
+                    className={`rounded-md border px-2.5 py-1 text-xs font-medium transition ${
+                      checked
+                        ? "border-slate-800 bg-slate-800 text-white"
+                        : "border-slate-200 bg-white text-slate-500 hover:bg-slate-50"
+                    }`}
+                  >
+                    {model}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           <div className="flex items-center gap-3">
@@ -260,8 +301,8 @@ export function LiveSandbox({ availableModels }: LiveSandboxProps) {
         <section className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-3">
           {analysis.results.map((item) => {
             const isRecommended = item.model_name === analysis.recommended_model;
-            const isOpenAI = item.model_name === "OpenAI (o200k)";
-            const savedPositive = item.reduction_vs_openai_pct > 0;
+            const isBaseline = item.model_name === analysis.baseline_model;
+            const savedPositive = item.reduction_vs_baseline_pct > 0;
             const fertilityColor =
               item.fertility <= 1.6
                 ? "text-emerald-700 bg-emerald-50 border-emerald-200"
@@ -275,7 +316,9 @@ export function LiveSandbox({ availableModels }: LiveSandboxProps) {
                 className={`flex flex-col justify-between rounded-xl border bg-white p-5 shadow-sm transition ${
                   isRecommended
                     ? "border-emerald-500 ring-1 ring-emerald-500/30"
-                    : "border-slate-200"
+                    : isBaseline
+                      ? "border-slate-400 ring-1 ring-slate-300/60"
+                      : "border-slate-200"
                 }`}
               >
                 <div className="space-y-4">
@@ -288,10 +331,18 @@ export function LiveSandbox({ availableModels }: LiveSandboxProps) {
                           Routed
                         </span>
                       )}
-                      {isOpenAI && (
-                        <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600">
+                      {isBaseline ? (
+                        <span className="rounded-full bg-slate-800 px-2.5 py-0.5 text-[11px] font-semibold text-white">
                           Baseline
                         </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => handleBaselineChange(item.model_name)}
+                          className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-600 transition hover:border-slate-300 hover:bg-slate-100"
+                        >
+                          Set baseline
+                        </button>
                       )}
                     </div>
                   </div>
@@ -320,21 +371,27 @@ export function LiveSandbox({ availableModels }: LiveSandboxProps) {
                     </div>
 
                     <div className="rounded-lg border border-slate-100 bg-slate-50/80 p-3">
-                      <div className="text-[11px] font-medium text-slate-500">vs OpenAI o200k</div>
+                      <div className="truncate text-[11px] font-medium text-slate-500">
+                        vs {analysis.baseline_model}
+                      </div>
                       <div
                         className={`mt-0.5 font-mono text-base font-bold ${
-                          isOpenAI
+                          isBaseline
                             ? "text-slate-600"
                             : savedPositive
                               ? "text-emerald-700"
-                              : "text-rose-600"
+                              : item.reduction_vs_baseline_pct < 0
+                                ? "text-rose-600"
+                                : "text-slate-600"
                         }`}
                       >
-                        {isOpenAI
+                        {isBaseline
                           ? "0.0% (ref)"
                           : savedPositive
-                            ? `${item.reduction_vs_openai_pct}% saved`
-                            : `${Math.abs(item.reduction_vs_openai_pct)}% bloat`}
+                            ? `${item.reduction_vs_baseline_pct}% saved`
+                            : item.reduction_vs_baseline_pct < 0
+                              ? `${Math.abs(item.reduction_vs_baseline_pct)}% bloat`
+                              : "0.0% (tie)"}
                       </div>
                     </div>
 

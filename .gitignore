@@ -15,6 +15,7 @@ frontend/dist/
 .DS_Store
 Thumbs.db
 
-# Local scratch smoke files
+# Local scratch smoke files & private docs
 _smoke_out.txt
 _smoke_test_load.py
+TOKENIZER_DEEP_DIVE.md

@@ -26,6 +26,7 @@ const LANGUAGES = ["English", "Hindi", "Odia"];
 export function BenchmarkExplorer() {
   const [data, setData] = useState<BenchmarkData | null>(null);
   const [currency, setCurrency] = useState<"INR" | "USD">("INR");
+  const [baselineModel, setBaselineModel] = useState<string>("OpenAI (o200k)");
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -102,14 +103,53 @@ export function BenchmarkExplorer() {
     );
   }
 
-  const odiaOpenAI = data["Odia"]?.["OpenAI (o200k)"];
+  const odiaBaseline = data["Odia"]?.[baselineModel];
   const odiaOpt = data["Odia"]?.["Custom 48k (Opt)"];
   const odiaRaw = data["Odia"]?.["Custom 32k (Raw)"];
   const hindiRaw = data["Hindi"]?.["Custom 32k (Raw)"];
   const hindiOpt = data["Hindi"]?.["Custom 48k (Opt)"];
 
+  const calcReductionPct = (baseTokens?: number, modelTokens?: number): number => {
+    if (!baseTokens || modelTokens === undefined) return 0;
+    return Math.round(((baseTokens - modelTokens) / baseTokens) * 1000) / 10;
+  };
+
+  const odiaCompressionPct = calcReductionPct(odiaBaseline?.tokens, odiaOpt?.tokens);
+
   return (
     <div className="space-y-6">
+      {/* Baseline Selector Bar */}
+      <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-5 py-3 shadow-sm">
+        <div>
+          <h2 className="text-sm font-semibold text-slate-900">
+            Benchmark Baseline Comparison
+          </h2>
+          <p className="text-xs text-slate-500">
+            Select any tokenizer as the reference baseline for % token savings across the matrix.
+          </p>
+        </div>
+        <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5">
+          <label
+            htmlFor="explorer-baseline-select"
+            className="text-xs font-semibold text-slate-600"
+          >
+            Main Benchmark:
+          </label>
+          <select
+            id="explorer-baseline-select"
+            value={baselineModel}
+            onChange={(e) => setBaselineModel(e.target.value)}
+            className="bg-transparent text-xs font-bold text-slate-900 outline-none"
+          >
+            {ORDERED_MODELS.map((model) => (
+              <option key={model} value={model}>
+                {model}
+              </option>
+            ))}
+          </select>
+        </div>
+      </section>
+
       {/* Executive KPI Cards */}
       <section className="grid grid-cols-1 gap-4 md:grid-cols-3">
         <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 shadow-sm">
@@ -118,13 +158,13 @@ export function BenchmarkExplorer() {
           </div>
           <div className="mt-1 flex items-baseline gap-2">
             <span className="font-mono text-2xl font-bold text-emerald-900">
-              {odiaOpt?.token_reduction_vs_openai_pct ?? 81.6}%
+              {odiaCompressionPct}%
             </span>
-            <span className="text-xs text-emerald-700">vs OpenAI o200k</span>
+            <span className="text-xs text-emerald-700">vs {baselineModel}</span>
           </div>
           <p className="mt-1 text-xs text-emerald-800/80">
-            {odiaOpenAI?.tokens ?? 125} tokens → {odiaOpt?.tokens ?? 23} tokens (fertility{" "}
-            {odiaOpenAI?.fertility ?? 7.35} → {odiaOpt?.fertility ?? 1.35})
+            {odiaBaseline?.tokens ?? 125} tokens → {odiaOpt?.tokens ?? 23} tokens (fertility{" "}
+            {odiaBaseline?.fertility ?? 7.35} → {odiaOpt?.fertility ?? 1.35})
           </p>
         </div>
 
@@ -137,11 +177,13 @@ export function BenchmarkExplorer() {
               ₹{odiaOpt?.cost_per_100k_inr.toFixed(2) ?? "23.78"}
             </span>
             <span className="text-xs text-sky-700">
-              down from ₹{odiaOpenAI?.cost_per_100k_inr.toFixed(2) ?? "2937.50"}
+              vs ₹{odiaBaseline?.cost_per_100k_inr.toFixed(2) ?? "2937.50"} ({baselineModel})
             </span>
           </div>
           <p className="mt-1 text-xs text-sky-800/80">
-            ~123× cheaper inference cost vs frontier OpenAI tokenization ($1 = ₹94).
+            {odiaBaseline && odiaOpt
+              ? `${(odiaBaseline.cost_per_100k_inr / odiaOpt.cost_per_100k_inr).toFixed(1)}× cheaper vs ${baselineModel} ($1 = ₹94).`
+              : "Computed at Token Factory vs GPT-4o rates ($1 = ₹94)."}
           </p>
         </div>
 
@@ -310,7 +352,7 @@ export function BenchmarkExplorer() {
                   <th className="px-4 py-3 font-semibold">Tokenizer</th>
                   <th className="px-4 py-3 text-right font-semibold">Tokens</th>
                   <th className="px-4 py-3 text-right font-semibold">Fertility</th>
-                  <th className="px-4 py-3 text-right font-semibold">vs OpenAI</th>
+                  <th className="px-4 py-3 text-right font-semibold">vs {baselineModel}</th>
                   <th className="px-4 py-3 text-right font-semibold">Cost / 100k</th>
                 </tr>
               </thead>
@@ -319,15 +361,30 @@ export function BenchmarkExplorer() {
                   ORDERED_MODELS.filter((m) => data[lang][m]).map((model, idx) => {
                     const entry = data[lang][model];
                     const isOpt = model === "Custom 48k (Opt)";
+                    const isBase = model === baselineModel;
+                    const diffPct = calcReductionPct(data[lang][baselineModel]?.tokens, entry.tokens);
                     return (
                       <tr
                         key={`${lang}-${model}`}
-                        className={isOpt ? "bg-emerald-50/40" : "hover:bg-slate-50/80"}
+                        className={
+                          isBase
+                            ? "bg-slate-100/80"
+                            : isOpt
+                              ? "bg-emerald-50/40"
+                              : "hover:bg-slate-50/80"
+                        }
                       >
                         <td className="px-4 py-2.5 font-medium text-slate-800">
                           {idx === 0 ? lang : ""}
                         </td>
-                        <td className="px-4 py-2.5 font-medium text-slate-700">{model}</td>
+                        <td className="px-4 py-2.5 font-medium text-slate-700">
+                          <span>{model}</span>
+                          {isBase && (
+                            <span className="ml-1.5 rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                              Baseline
+                            </span>
+                          )}
+                        </td>
                         <td className="px-4 py-2.5 text-right font-mono font-semibold text-slate-900">
                           {entry.tokens}
                         </td>
@@ -336,16 +393,20 @@ export function BenchmarkExplorer() {
                         </td>
                         <td
                           className={`px-4 py-2.5 text-right font-mono font-semibold ${
-                            entry.token_reduction_vs_openai_pct > 0
-                              ? "text-emerald-700"
-                              : entry.token_reduction_vs_openai_pct < 0
-                                ? "text-rose-600"
-                                : "text-slate-500"
+                            isBase
+                              ? "text-slate-500"
+                              : diffPct > 0
+                                ? "text-emerald-700"
+                                : diffPct < 0
+                                  ? "text-rose-600"
+                                  : "text-slate-500"
                           }`}
                         >
-                          {entry.token_reduction_vs_openai_pct > 0
-                            ? `+${entry.token_reduction_vs_openai_pct}%`
-                            : `${entry.token_reduction_vs_openai_pct}%`}
+                          {isBase
+                            ? "0.0% (ref)"
+                            : diffPct > 0
+                              ? `+${diffPct}%`
+                              : `${diffPct}%`}
                         </td>
                         <td className="px-4 py-2.5 text-right font-mono text-slate-800">
                           ₹{entry.cost_per_100k_inr.toFixed(2)}{" "}

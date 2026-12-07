@@ -22,6 +22,10 @@ class AnalyzeRequest(BaseModel):
         default=None,
         description="Optional list of tokenizer names to run. Defaults to all loaded tokenizers.",
     )
+    baseline_model: str = Field(
+        default="OpenAI (o200k)",
+        description="Reference tokenizer used as the main benchmark baseline for % reduction.",
+    )
 
     @field_validator("text")
     @classmethod
@@ -41,6 +45,7 @@ class ModelMetrics(BaseModel):
     word_count: int = Field(..., ge=1)
     fertility: float = Field(..., ge=0.0)
     reduction_vs_openai_pct: float
+    reduction_vs_baseline_pct: float
     cost_per_100k_usd: float = Field(..., ge=0.0)
     cost_per_100k_inr: float = Field(..., ge=0.0)
     tokens: list[str] = Field(
@@ -55,6 +60,7 @@ class AnalyzeResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     detected_script: ScriptType
+    baseline_model: str
     recommended_model: str
     routing_reason: str
     indic_share_pct: float = Field(..., ge=0.0, le=100.0)

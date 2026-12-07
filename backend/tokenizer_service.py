@@ -21,6 +21,7 @@ USD_PER_1M_TOKENS: dict[str, float] = {
     "Sarvam-1": 0.11,
     "Custom 32k (Raw)": 0.11,
     "Custom 48k (Opt)": 0.11,
+    "Custom 48k (WS-Opt)": 0.11,
 }
 
 USD_TO_INR: float = 94.0
@@ -31,6 +32,7 @@ MODEL_ORDER: list[str] = [
     "Sarvam-1",
     "Custom 32k (Raw)",
     "Custom 48k (Opt)",
+    "Custom 48k (WS-Opt)",
 ]
 
 
@@ -157,6 +159,13 @@ class TokenizerService:
             lambda ids: (len(ids), _decode_custom_bpe_pieces(custom_opt_enc, ids))
         )(custom_opt_enc.encode(t).ids)
 
+        ws_opt_48k_path = self.root_dir / "custom_indic_bpe_48k_ws_opt.json"
+        if ws_opt_48k_path.exists():
+            custom_ws_opt_enc = Tokenizer.from_file(str(ws_opt_48k_path))
+            self._encoders["Custom 48k (WS-Opt)"] = lambda t: (
+                lambda ids: (len(ids), _decode_custom_bpe_pieces(custom_ws_opt_enc, ids))
+            )(custom_ws_opt_enc.encode(t).ids)
+
         self._loaded = True
 
     @property
@@ -169,19 +178,31 @@ class TokenizerService:
         indic_share_pct: float,
         shares: dict[str, float],
         metrics_by_model: dict[str, ModelMetrics],
+        baseline_model: str,
     ) -> tuple[str, str]:
         if indic_share_pct > 20.0:
             # Prefer Indic-optimized tokenizers when Devanagari/Odia exceeds 20%
-            candidates = [m for m in ("Custom 48k (Opt)", "Sarvam-1") if m in metrics_by_model]
+            candidates = [
+                m
+                for m in ("Custom 48k (WS-Opt)", "Custom 48k (Opt)", "Sarvam-1")
+                if m in metrics_by_model
+            ]
             if candidates:
                 best = min(candidates, key=lambda m: metrics_by_model[m].token_count)
                 best_m = metrics_by_model[best]
                 script_label = "Odia" if shares["Odia"] >= shares["Devanagari"] else "Devanagari"
+                if best == baseline_model:
+                    comparison_note = f"matches selected baseline {baseline_model}"
+                elif best_m.reduction_vs_baseline_pct >= 0:
+                    comparison_note = f"saves {best_m.reduction_vs_baseline_pct}% tokens vs {baseline_model}"
+                else:
+                    comparison_note = (
+                        f"uses {abs(best_m.reduction_vs_baseline_pct)}% more tokens than {baseline_model}"
+                    )
                 return (
                     best,
                     f"{indic_share_pct}% Indic script detected ({detected_script}; primary {script_label}). "
-                    f"Routing to {best} saves {best_m.reduction_vs_openai_pct}% tokens vs OpenAI o200k "
-                    f"(₹{best_m.cost_per_100k_inr}/100k queries).",
+                    f"Routing to {best} ({comparison_note}; ₹{best_m.cost_per_100k_inr}/100k queries).",
                 )
             fallback = next(iter(metrics_by_model))
             return fallback, f"{indic_share_pct}% Indic script detected; routing to {fallback}."
@@ -199,9 +220,17 @@ class TokenizerService:
         fallback = next(iter(metrics_by_model))
         return fallback, f"Latin-dominant text; routing to {fallback}."
 
-    def analyze(self, text: str, selected_models: list[str] | None = None) -> AnalyzeResponse:
+    def analyze(
+        self,
+        text: str,
+        selected_models: list[str] | None = None,
+        baseline_model: str = "OpenAI (o200k)",
+    ) -> AnalyzeResponse:
         if not self._loaded:
             self.load()
+
+        if baseline_model not in self._encoders:
+            raise ValueError(f"Unknown or unloaded baseline model: {baseline_model}")
 
         available = self.loaded_models
         if selected_models is None or len(selected_models) == 0:
@@ -218,6 +247,7 @@ class TokenizerService:
         word_count = max(len(text.split()), 1)
 
         oa_count, _ = self._encoders["OpenAI (o200k)"](text)
+        baseline_count, _ = self._encoders[baseline_model](text)
         results: list[ModelMetrics] = []
         metrics_by_model: dict[str, ModelMetrics] = {}
 
@@ -226,6 +256,11 @@ class TokenizerService:
             fertility = round(tok_count / word_count, 2)
             reduction_pct = (
                 round(((oa_count - tok_count) / oa_count) * 100, 1) if oa_count > 0 else 0.0
+            )
+            reduction_vs_baseline_pct = (
+                round(((baseline_count - tok_count) / baseline_count) * 100, 1)
+                if baseline_count > 0
+                else 0.0
             )
             cost_usd = (tok_count * 100_000 / 1_000_000) * USD_PER_1M_TOKENS[name]
             cost_inr = cost_usd * USD_TO_INR
@@ -236,6 +271,7 @@ class TokenizerService:
                 word_count=word_count,
                 fertility=fertility,
                 reduction_vs_openai_pct=reduction_pct,
+                reduction_vs_baseline_pct=reduction_vs_baseline_pct,
                 cost_per_100k_usd=round(cost_usd, 2),
                 cost_per_100k_inr=round(cost_inr, 2),
                 tokens=pieces,
@@ -248,10 +284,12 @@ class TokenizerService:
             indic_share_pct=indic_share_pct,
             shares=shares,
             metrics_by_model=metrics_by_model,
+            baseline_model=baseline_model,
         )
 
         return AnalyzeResponse(
             detected_script=detected_script,
+            baseline_model=baseline_model,
             recommended_model=recommended_model,
             routing_reason=routing_reason,
             indic_share_pct=indic_share_pct,

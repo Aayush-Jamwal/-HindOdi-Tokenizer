@@ -12,6 +12,7 @@ const FALLBACK_MODELS = [
   "Sarvam-1",
   "Custom 32k (Raw)",
   "Custom 48k (Opt)",
+  "Custom 48k (WS-Opt)",
 ];
 
 export default function App() {

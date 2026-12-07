@@ -34,6 +34,10 @@ def test_health_endpoint(client: TestClient):
     assert data["benchmarks_available"] is True
     for expected in ("OpenAI (o200k)", "Qwen 2.5", "Sarvam-1", "Custom 48k (Opt)"):
         assert expected in data["loaded_models"]
+    from pathlib import Path
+
+    if (Path(__file__).resolve().parent.parent / "custom_indic_bpe_48k_ws_opt.json").exists():
+        assert "Custom 48k (WS-Opt)" in data["loaded_models"]
 
 
 def test_benchmarks_endpoint(client: TestClient):
@@ -69,7 +73,7 @@ def test_analyze_hindi(client: TestClient):
     data = res.json()
     assert data["detected_script"] == "Devanagari"
     assert data["indic_share_pct"] == 100.0
-    assert data["recommended_model"] in {"Custom 48k (Opt)", "Sarvam-1"}
+    assert data["recommended_model"] in {"Custom 48k (WS-Opt)", "Custom 48k (Opt)", "Sarvam-1"}
 
     by_model = {item["model_name"]: item for item in data["results"]}
     assert by_model["OpenAI (o200k)"]["token_count"] == 32
@@ -85,7 +89,7 @@ def test_analyze_odia(client: TestClient):
     data = res.json()
     assert data["detected_script"] == "Odia"
     assert data["indic_share_pct"] == 100.0
-    assert data["recommended_model"] == "Custom 48k (Opt)"
+    assert data["recommended_model"] in {"Custom 48k (WS-Opt)", "Custom 48k (Opt)"}
 
     by_model = {item["model_name"]: item for item in data["results"]}
     assert by_model["OpenAI (o200k)"]["token_count"] == 125
@@ -102,7 +106,7 @@ def test_analyze_mixed_script_detection(client: TestClient):
     data = res.json()
     assert data["detected_script"] == "Mixed"
     assert data["indic_share_pct"] > 20.0
-    assert data["recommended_model"] in {"Custom 48k (Opt)", "Sarvam-1"}
+    assert data["recommended_model"] in {"Custom 48k (WS-Opt)", "Custom 48k (Opt)", "Sarvam-1"}
 
 
 def test_analyze_selected_models_filter(client: TestClient):
@@ -127,5 +131,28 @@ def test_analyze_unknown_model_error(client: TestClient):
     res = client.post(
         "/api/analyze",
         json={"text": "Hello world", "selected_models": ["NonExistentTokenizer"]},
+    )
+    assert res.status_code == 400
+
+
+def test_analyze_custom_baseline_model(client: TestClient):
+    res = client.post(
+        "/api/analyze",
+        json={"text": ODIA_SAMPLE, "baseline_model": "Qwen 2.5"},
+    )
+    assert res.status_code == 200
+    data = res.json()
+    assert data["baseline_model"] == "Qwen 2.5"
+    by_model = {item["model_name"]: item for item in data["results"]}
+    assert by_model["Qwen 2.5"]["reduction_vs_baseline_pct"] == 0.0
+    # 258 -> 23 is 91.1% reduction vs Qwen 2.5
+    assert by_model["Custom 48k (Opt)"]["reduction_vs_baseline_pct"] == 91.1
+    assert by_model["Custom 48k (Opt)"]["reduction_vs_openai_pct"] == 81.6
+
+
+def test_analyze_unknown_baseline_error(client: TestClient):
+    res = client.post(
+        "/api/analyze",
+        json={"text": "Hello world", "baseline_model": "NonExistentBaseline"},
     )
     assert res.status_code == 400

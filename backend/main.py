@@ -27,7 +27,12 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    allow_origins=[
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://localhost:5175",
+        "http://127.0.0.1:5175",
+    ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -50,7 +55,11 @@ def analyze_text(payload: AnalyzeRequest) -> AnalyzeResponse:
     """Analyze input text across selected or all loaded tokenizers."""
     service = TokenizerService.get_instance()
     try:
-        return service.analyze(text=payload.text, selected_models=payload.selected_models)
+        return service.analyze(
+            text=payload.text,
+            selected_models=payload.selected_models,
+            baseline_model=payload.baseline_model,
+        )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
