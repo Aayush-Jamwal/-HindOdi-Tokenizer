@@ -1,7 +1,6 @@
 import type { AnalyzeRequest, AnalyzeResponse, BenchmarkData, HealthResponse } from "./types";
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000";
-
+const API_BASE = import.meta.env.VITE_API_URL ?? "";
 async function handleResponse<T>(res: Response): Promise<T> {
   if (!res.ok) {
     let message = `Request failed with status ${res.status}`;

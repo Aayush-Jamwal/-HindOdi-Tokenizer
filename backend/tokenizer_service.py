@@ -9,7 +9,7 @@ from typing import Any, Callable
 
 import tiktoken
 from tokenizers import Tokenizer
-from transformers import AutoTokenizer
+# from transformers import AutoTokenizer
 
 from backend.schemas import AnalyzeResponse, ModelMetrics, ScriptType
 
@@ -39,9 +39,9 @@ MODEL_ORDER: list[str] = [
 def _load_hf_tokenizer(repo_id: str) -> Any:
     """Load a HuggingFace tokenizer preferring the local cache to avoid offline timeouts."""
     try:
-        return AutoTokenizer.from_pretrained(repo_id, local_files_only=True)
+        return Tokenizer.from_pretrained(repo_id, local_files_only=True)
     except OSError:
-        return AutoTokenizer.from_pretrained(repo_id)
+        return Tokenizer.from_pretrained(repo_id)
 
 
 def _decode_tiktoken_pieces(enc: tiktoken.Encoding, token_ids: list[int]) -> list[str]:
