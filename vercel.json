@@ -2,7 +2,7 @@
   "buildCommand": "cd frontend && npm install && npm run build",
   "outputDirectory": "frontend/dist",
   "functions": {
-    "api/index.py": {
+    "api/*.py": {
       "includeFiles": "{custom_indic_bpe_*.json,benchmark_results.json,backend/**}"
     }
   },
