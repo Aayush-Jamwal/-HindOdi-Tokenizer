@@ -9,7 +9,6 @@ from typing import Any, Callable
 
 import tiktoken
 from tokenizers import Tokenizer
-# from transformers import AutoTokenizer
 
 from backend.schemas import AnalyzeResponse, ModelMetrics, ScriptType
 
@@ -53,14 +52,14 @@ def _decode_tiktoken_pieces(enc: tiktoken.Encoding, token_ids: list[int]) -> lis
 
 
 def _decode_hf_pieces(enc: Any, token_ids: list[int], sentencepiece_space: bool = False) -> list[str]:
-    raw_tokens = enc.convert_ids_to_tokens(token_ids)
     pieces: list[str] = []
-    for tid, raw_tok in zip(token_ids, raw_tokens):
+    for tid in token_ids:
+        raw_tok = enc.id_to_token(tid)
         decoded = enc.decode([tid], skip_special_tokens=False)
         if sentencepiece_space and isinstance(raw_tok, str) and raw_tok.startswith("\u2581"):
             if not decoded.startswith(" "):
                 decoded = " " + decoded
-        pieces.append(decoded if decoded else str(raw_tok))
+        pieces.append(decoded if decoded else str(raw_tok or tid))
     return pieces
 
 
@@ -121,50 +120,59 @@ class TokenizerService:
         return cls._instance
 
     def load(self) -> None:
-        """Load and cache all configured tokenizers once."""
+        """Load and cache all configured tokenizers once without crashing on optional Hub failures."""
         if self._loaded:
             return
 
         os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
 
-        openai_enc = tiktoken.get_encoding("o200k_base")
-        qwen_enc = _load_hf_tokenizer("Qwen/Qwen2.5-7B-Instruct")
-        sarvam_enc = _load_hf_tokenizer("sarvamai/sarvam-1")
+        # 1. OpenAI o200k_base (tiktoken)
+        try:
+            openai_enc = tiktoken.get_encoding("o200k_base")
+            self._encoders["OpenAI (o200k)"] = lambda t: (
+                lambda ids: (len(ids), _decode_tiktoken_pieces(openai_enc, ids))
+            )(openai_enc.encode(t))
+        except Exception as e:
+            print(f"[WARN] Failed to load OpenAI o200k: {e}")
 
-        self._encoders["OpenAI (o200k)"] = lambda t: (
-            lambda ids: (len(ids), _decode_tiktoken_pieces(openai_enc, ids))
-        )(openai_enc.encode(t))
+        # 2. Qwen 2.5 (via tokenizers Rust library — uses .ids)
+        try:
+            qwen_enc = _load_hf_tokenizer("Qwen/Qwen2.5-7B-Instruct")
+            self._encoders["Qwen 2.5"] = lambda t: (
+                lambda ids: (len(ids), _decode_hf_pieces(qwen_enc, ids))
+            )(qwen_enc.encode(t).ids)
+        except Exception as e:
+            print(f"[WARN] Failed to load Qwen 2.5: {e}")
 
-        self._encoders["Qwen 2.5"] = lambda t: (
-            lambda ids: (len(ids), _decode_hf_pieces(qwen_enc, ids))
-        )(qwen_enc.encode(t))
+        # 3. Sarvam-1 (optional fallback in case Hub blocks/lacks tokenizer.json)
+        try:
+            sarvam_enc = _load_hf_tokenizer("sarvamai/sarvam-1")
+            self._encoders["Sarvam-1"] = lambda t: (
+                lambda ids: (len(ids), _decode_hf_pieces(sarvam_enc, ids, sentencepiece_space=True))
+            )(sarvam_enc.encode(t).ids)
+        except Exception as e:
+            print(f"[WARN] Failed to load Sarvam-1: {e}")
 
-        self._encoders["Sarvam-1"] = lambda t: (
-            lambda ids: (len(ids), _decode_hf_pieces(sarvam_enc, ids, sentencepiece_space=True))
-        )(sarvam_enc.encode(t))
+        # 4. Local Custom Tokenizers
+        local_models = [
+            ("Custom 32k (Raw)", "custom_indic_bpe_32k.json"),
+            ("Custom 48k (Opt)", "custom_indic_bpe_48k_opt.json"),
+            ("Custom 48k (WS-Opt)", "custom_indic_bpe_48k_ws_opt.json"),
+        ]
+        for label, filename in local_models:
+            path = self.root_dir / filename
+            if path.exists():
+                enc = Tokenizer.from_file(str(path))
+                self._encoders[label] = (
+                    lambda e=enc: lambda t: (
+                        lambda ids: (len(ids), _decode_custom_bpe_pieces(e, ids))
+                    )(e.encode(t).ids)
+                )()
+            else:
+                print(f"[WARN] Local tokenizer file not found: {path}")
 
-        raw_32k_path = self.root_dir / "custom_indic_bpe_32k.json"
-        if raw_32k_path.exists():
-            custom_raw_enc = Tokenizer.from_file(str(raw_32k_path))
-            self._encoders["Custom 32k (Raw)"] = lambda t: (
-                lambda ids: (len(ids), _decode_custom_bpe_pieces(custom_raw_enc, ids))
-            )(custom_raw_enc.encode(t).ids)
-
-        opt_48k_path = self.root_dir / "custom_indic_bpe_48k_opt.json"
-        if not opt_48k_path.exists():
-            raise FileNotFoundError(f"Required tokenizer file not found: {opt_48k_path}")
-
-        custom_opt_enc = Tokenizer.from_file(str(opt_48k_path))
-        self._encoders["Custom 48k (Opt)"] = lambda t: (
-            lambda ids: (len(ids), _decode_custom_bpe_pieces(custom_opt_enc, ids))
-        )(custom_opt_enc.encode(t).ids)
-
-        ws_opt_48k_path = self.root_dir / "custom_indic_bpe_48k_ws_opt.json"
-        if ws_opt_48k_path.exists():
-            custom_ws_opt_enc = Tokenizer.from_file(str(ws_opt_48k_path))
-            self._encoders["Custom 48k (WS-Opt)"] = lambda t: (
-                lambda ids: (len(ids), _decode_custom_bpe_pieces(custom_ws_opt_enc, ids))
-            )(custom_ws_opt_enc.encode(t).ids)
+        if not self._encoders:
+            raise RuntimeError(f"No tokenizers could be loaded! Checked root_dir={self.root_dir}")
 
         self._loaded = True
 
@@ -181,7 +189,6 @@ class TokenizerService:
         baseline_model: str,
     ) -> tuple[str, str]:
         if indic_share_pct > 20.0:
-            # Prefer Indic-optimized tokenizers when Devanagari/Odia exceeds 20%
             candidates = [
                 m
                 for m in ("Custom 48k (WS-Opt)", "Custom 48k (Opt)", "Sarvam-1")
@@ -207,7 +214,6 @@ class TokenizerService:
             fallback = next(iter(metrics_by_model))
             return fallback, f"{indic_share_pct}% Indic script detected; routing to {fallback}."
 
-        # Latin-heavy input: Qwen 2.5 matches OpenAI English fertility at ~94% lower cost
         if "Qwen 2.5" in metrics_by_model:
             qwen_m = metrics_by_model["Qwen 2.5"]
             return (
@@ -230,7 +236,10 @@ class TokenizerService:
             self.load()
 
         if baseline_model not in self._encoders:
-            raise ValueError(f"Unknown or unloaded baseline model: {baseline_model}")
+            if baseline_model == "OpenAI (o200k)" and self._encoders:
+                baseline_model = self.loaded_models[0]
+            else:
+                raise ValueError(f"Unknown or unloaded baseline model: {baseline_model}")
 
         available = self.loaded_models
         if selected_models is None or len(selected_models) == 0:
@@ -239,15 +248,19 @@ class TokenizerService:
             unknown = [m for m in selected_models if m not in self._encoders]
             if unknown:
                 raise ValueError(f"Unknown or unloaded model(s): {', '.join(unknown)}")
-            # Preserve canonical order while deduplicating
             selected_set = set(selected_models)
             target_models = [m for m in available if m in selected_set]
 
         detected_script, indic_share_pct, shares = detect_script_profile(text)
         word_count = max(len(text.split()), 1)
 
-        oa_count, _ = self._encoders["OpenAI (o200k)"](text)
         baseline_count, _ = self._encoders[baseline_model](text)
+        oa_count, _ = (
+            self._encoders["OpenAI (o200k)"](text)
+            if "OpenAI (o200k)" in self._encoders
+            else (baseline_count, [])
+        )
+
         results: list[ModelMetrics] = []
         metrics_by_model: dict[str, ModelMetrics] = {}
 
