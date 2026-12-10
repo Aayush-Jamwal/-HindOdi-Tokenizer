@@ -36,11 +36,8 @@ MODEL_ORDER: list[str] = [
 
 
 def _load_hf_tokenizer(repo_id: str) -> Any:
-    """Load a HuggingFace tokenizer preferring the local cache to avoid offline timeouts."""
-    try:
-        return Tokenizer.from_pretrained(repo_id, local_files_only=True)
-    except OSError:
-        return Tokenizer.from_pretrained(repo_id)
+    """Load a HuggingFace tokenizer.json via the Rust tokenizers library."""
+    return Tokenizer.from_pretrained(repo_id)
 
 
 def _decode_tiktoken_pieces(enc: tiktoken.Encoding, token_ids: list[int]) -> list[str]:
