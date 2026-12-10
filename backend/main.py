@@ -23,6 +23,8 @@ app = FastAPI(
     description="Live multilingual tokenizer comparison, fertility analysis, and cost routing API.",
     version="1.0.0",
     lifespan=lifespan,
+    docs_url="/docs",
+    openapi_url="/openapi.json"
 )
 
 app.add_middleware(
